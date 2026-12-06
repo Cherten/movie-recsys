@@ -1,6 +1,6 @@
 # Подборка «Вам понравится»
 
-На главной онлайн-кинотеатра она показывает 10 фильмов и сериалов по истории просмотров. Сравниваем ее с популярностью и со списком похожих тайтлов. Своего трафика нет, поэтому считаем офлайн на публичном срезе [KION](https://github.com/irsafilo/KION_DATASET): там записаны длительность и процент досмотра. Постановка и схемы лежат в [дизайн-документе](docs/ml_system_design_doc.md), разбор среза — в [отчете EDA](reports/eda.md). Обучения и API в репозитории пока нет.
+На главной онлайн-кинотеатра она показывает 10 фильмов и сериалов по истории просмотров. Сравниваем ее с популярностью и со списком похожих тайтлов. Своего трафика нет, поэтому считаем офлайн на публичном срезе [KION](https://github.com/irsafilo/KION_DATASET): там записаны длительность и процент досмотра. Постановка и схемы лежат в [дизайн-документе](docs/ml_system_design_doc.md), разбор среза — в [отчете EDA](reports/eda.md), счет бейзлайнов и моделей на валидации — в [отчете валидации](reports/validation.md). Тестовое окно 9–22 августа этот счет не открывает. API пока нет.
 
 ## Решение
 
@@ -20,11 +20,14 @@ Csv в git не кладем. Берем русскую выгрузку `data_o
 ```text
 docs/ml_system_design_doc.md   постановка и этапы
 reports/eda.md                 выводы EDA
+reports/validation.md          метрики валидации
+reports/validation_summary.json
 reports/figures/               графики
-notebooks/01_eda.py            воспроизводимый расчет
+notebooks/01_eda.py            воспроизводимый расчет EDA
 notebooks/01_eda.ipynb         тот же разбор с графиками
+notebooks/02_validation.py     бейзлайны, ретривер и ранкеры
 src/movie_recsys/              код
-pyproject.toml                 пакет, Ruff и группа eda
+pyproject.toml                 пакет, Ruff, группы eda и train
 .pre-commit-config.yaml        хуки
 CONTRIBUTING.md                как запускать проверки
 ```
@@ -41,3 +44,12 @@ python notebooks/01_eda.py
 ```
 
 Нужны распакованные csv в `data/data_original/`. Скрипт заново пишет графики и `reports/eda_summary.json`.
+
+Валидация ставится отдельно, в ту же среду:
+
+```bash
+uv pip install -e ".[eda,train]"
+python notebooks/02_validation.py
+```
+
+Скрипт пишет `reports/validation.md` и `reports/validation_summary.json`. Веса остаются в `artifacts/`, кэш текста и модель e5 — в `data/`. В git они не входят. Повтор идет на CPU и занимает около 17 минут: PyTorch внутри ограничен восемью потоками. Окно 9–22 августа скрипт отбрасывает и не считает.
