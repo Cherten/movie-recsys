@@ -1301,6 +1301,258 @@ def strip_private(payload: dict) -> dict:
     return {key: value for key, value in payload.items() if not key.startswith("_")}
 
 
+LIFT_SERVE_MIN_COUNT = 10
+LIFT_QUOTA = 20
+HISTORY_BUCKETS = ("1", "2_3", "4_10", "gt_10")
+
+
+def positive_histories(interactions: pd.DataFrame, positive: pd.Series) -> dict[int, list[int]]:
+    rows = interactions.loc[positive, ["user_id", "item_id", "last_watch_dt"]]
+    rows = rows.sort_values(["user_id", "last_watch_dt", "item_id"], kind="mergesort")
+    histories: dict[int, list[int]] = {}
+    current: int | None = None
+    bucket: list[int] = []
+    for user_id, item_id in zip(
+        rows["user_id"].to_numpy(), rows["item_id"].to_numpy(), strict=True
+    ):
+        user_id = int(user_id)
+        if current is None:
+            current = user_id
+        if user_id != current:
+            histories[current] = bucket
+            bucket = []
+            current = user_id
+        bucket.append(int(item_id))
+    if current is not None and bucket:
+        histories[current] = bucket
+    return histories
+
+
+def history_bucket(count: int) -> str:
+    if count <= 1:
+        return "1"
+    if count <= 3:
+        return "2_3"
+    if count <= 10:
+        return "4_10"
+    return "gt_10"
+
+
+def scored_neighbors(
+    item_id: int,
+    adjacency: dict[int, list[tuple[int, int]]],
+    popularity: dict[int, int],
+    min_count: int,
+    k: int,
+) -> list[tuple[float, int]]:
+    own = popularity.get(item_id, 0)
+    if own <= 0:
+        return []
+    scored: list[tuple[float, int]] = []
+    for other, count in adjacency.get(item_id, []):
+        if count < min_count:
+            continue
+        other_pop = popularity.get(other, 0)
+        if other_pop <= 0:
+            continue
+        scored.append((count / (own * other_pop), int(other)))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return scored[:k]
+
+
+def extend_list(
+    ranking: list[int],
+    blocked: set[int],
+    chosen: list[int],
+    chosen_set: set[int],
+    k: int,
+) -> int:
+    added = 0
+    for item_id in ranking:
+        if item_id in blocked or item_id in chosen_set:
+            continue
+        chosen.append(item_id)
+        chosen_set.add(item_id)
+        added += 1
+        if len(chosen) == k:
+            break
+    return added
+
+
+def _demo_split(user_ids: list[int], demo_map: dict[int, tuple[str, int]]) -> dict[str, int]:
+    with_demo = sum(user_id in demo_map for user_id in user_ids)
+    total = len(user_ids)
+    return {
+        "n": total,
+        "n_demographic_list": with_demo,
+        "n_global_list": total - with_demo,
+    }
+
+
+def _bucket_report(
+    scores: dict[str, dict[str, list[float]]],
+    empty_lift: dict[str, int],
+    tail_scores: dict[str, dict[str, list[float]]],
+) -> dict:
+    report = {}
+    for name, methods in scores.items():
+        row: dict[str, object] = {"n": len(methods["global"]["ndcg"])}
+        for method, values in methods.items():
+            row[method] = {
+                "ndcg@10": summarize(values["ndcg"])["mean"],
+                "recall@10": summarize(values["recall"])["mean"],
+                "tail_ndcg@10": summarize(tail_scores[name][method])["mean"],
+                "tail_n": len(tail_scores[name][method]),
+            }
+        n_users = int(row["n"])
+        row["share_without_lift_neighbor"] = (empty_lift[name] / n_users) if n_users else None
+        report[name] = row
+    return report
+
+
+def baseline_slices(
+    interactions: pd.DataFrame,
+    positive: pd.Series,
+    start: pd.Timestamp,
+    stop: pd.Timestamp,
+    demo: pd.DataFrame,
+    demo_map: dict[int, tuple[str, int]],
+) -> dict:
+    """Три бейзлайна на тесте, в том числе при одном прошлом позитиве, и доля запасного списка.
+
+    Lift здесь стартовый: порог 10 совместных позитивов и 20 соседей. Валидация эти два числа
+    еще выбирает, поэтому срез описывает файл и не подбирает модель.
+    """
+    dates = interactions["last_watch_dt"]
+    before = dates < start
+    inside = (dates >= start) & (dates < stop)
+    pos_before = before & positive
+    pos_inside = inside & positive
+    counts = interactions.loc[pos_before, "item_id"].value_counts()
+    ranking = ranking_ids(counts)
+    relevant = build_rel(interactions.loc[pos_inside, ["user_id", "item_id"]])
+    histories = positive_histories(interactions, pos_before)
+    train_users = set(histories)
+    before_users = set(interactions.loc[before, "user_id"].unique().tolist())
+    eval_ids = [user_id for user_id in relevant if user_id in train_users]
+    seen = prepare_seen(interactions, before, eval_ids)
+    groupings = group_rankings_for(interactions, pos_before, demo)
+    ordered = ranking_frame(counts)
+    full_ranking = [int(item_id) for item_id in ordered["item_id"].tolist()]
+    top100 = set(full_ranking[:100])
+    relevant_item_ids = {item_id for items in relevant.values() for item_id in items}
+    tail_items = set(full_ranking[100:]) | (relevant_item_ids - top100)
+    tail_items |= relevant_item_ids - set(full_ranking)
+    global_head = set(ranking[:K])
+
+    log("соседи lift для среза по длине истории")
+    pair_counts, popularity, _capped = cooccurrence(list(histories.values()))
+    adjacency = adjacency_from(pair_counts)
+    del pair_counts
+    neighbors = {
+        item_id: scored_neighbors(item_id, adjacency, popularity, LIFT_SERVE_MIN_COUNT, LIFT_QUOTA)
+        for item_id in adjacency
+    }
+    del adjacency
+
+    methods = ("global", "demographic", "lift")
+    bucket_names = (*HISTORY_BUCKETS, "all_eval")
+    scores = {
+        name: {method: {"ndcg": [], "recall": []} for method in methods} for name in bucket_names
+    }
+    empty_lift = dict.fromkeys(bucket_names, 0)
+    tail_scores = {name: {method: [] for method in methods} for name in bucket_names}
+    covered = {method: set() for method in methods}
+    head_slots = {method: 0 for method in methods}
+    shown_slots = {method: 0 for method in methods}
+    for user_id in eval_ids:
+        rel = relevant[user_id]
+        blocked = seen.get(user_id, set())
+        global_list = recommend(ranking, blocked)
+        key = demo_map.get(user_id)
+        primary = groupings.get(key) if key is not None else None
+        if not primary:
+            demo_list = global_list
+        else:
+            demo_list, _backfill = recommend_with_backfill(primary, ranking, blocked)
+        history = histories[user_id]
+        bucket = history_bucket(len(history))
+        best: dict[int, float] = {}
+        for source in history[-LIFT_HISTORY_CAP:]:
+            for lift, other in neighbors.get(source, ()):
+                if other in blocked:
+                    continue
+                current = best.get(other)
+                if current is None or lift > current:
+                    best[other] = lift
+        lift_ranked = sorted(best, key=lambda item_id: (-best[item_id], item_id))
+        chosen: list[int] = []
+        chosen_set: set[int] = set()
+        lift_added = extend_list(lift_ranked, blocked, chosen, chosen_set, K)
+        if lift_added == 0:
+            empty_lift["all_eval"] += 1
+            empty_lift[bucket] += 1
+        if primary:
+            extend_list(primary, blocked, chosen, chosen_set, K)
+        extend_list(ranking, blocked, chosen, chosen_set, K)
+        lists = {"global": global_list, "demographic": demo_list, "lift": chosen}
+        for method, recommended in lists.items():
+            ndcg, recall, _ap = score_list(recommended, rel)
+            scores["all_eval"][method]["ndcg"].append(ndcg)
+            scores["all_eval"][method]["recall"].append(recall)
+            scores[bucket][method]["ndcg"].append(ndcg)
+            scores[bucket][method]["recall"].append(recall)
+            head_slots[method] += sum(item_id in global_head for item_id in recommended)
+            shown_slots[method] += len(recommended)
+            covered[method].update(recommended)
+        tail_rel = rel & tail_items
+        if tail_rel:
+            for method, recommended in lists.items():
+                tail_ndcg, _tail_recall, _tail_ap = score_list(recommended, tail_rel)
+                tail_scores["all_eval"][method].append(tail_ndcg)
+                tail_scores[bucket][method].append(tail_ndcg)
+
+    no_history = [user_id for user_id in relevant if user_id not in before_users]
+    below = [
+        user_id for user_id in relevant if user_id in before_users and user_id not in train_users
+    ]
+    n_inside = len(relevant)
+    return {
+        "window": {"start": start, "end_inclusive": stop - pd.Timedelta(days=1)},
+        "denominator": "пользователи с позитивом внутри тестового окна",
+        "n_users_with_positive_inside": n_inside,
+        "fallback": {
+            "no_history": _demo_split(no_history, demo_map),
+            "below_threshold": _demo_split(below, demo_map),
+            "personal": {"n": len(eval_ids)},
+        },
+        "lift_serve": {
+            "min_count": LIFT_SERVE_MIN_COUNT,
+            "quota": LIFT_QUOTA,
+            "history_cap": LIFT_HISTORY_CAP,
+            "note": (
+                "Стартовые порог и квота. На валидации их еще выбирают, "
+                "этот счет модель по тесту не выбирает."
+            ),
+        },
+        "by_prior_positives": _bucket_report(scores, empty_lift, tail_scores),
+        "list_composition": {
+            method: {
+                "share_slots_in_global_top10": (head_slots[method] / shown_slots[method])
+                if shown_slots[method]
+                else None,
+                "coverage_items": len(covered[method]),
+            }
+            for method in methods
+        },
+        "share_of_window": {
+            "no_history": (len(no_history) / n_inside) if n_inside else None,
+            "below_threshold": (len(below) / n_inside) if n_inside else None,
+            "personal": (len(eval_ids) / n_inside) if n_inside else None,
+        },
+    }
+
+
 def main() -> None:
     started = time.time()
     FIG.mkdir(parents=True, exist_ok=True)
@@ -1422,6 +1674,17 @@ def main() -> None:
         "p90_over_items_with_at_least_one": float(np.quantile(selected_counts.to_numpy(), 0.9)),
     }
 
+    log("срезы истории и запасного списка")
+    selected_positive = (pct >= 50) & (dur_min >= 10)
+    history_slices = baseline_slices(
+        interactions,
+        selected_positive,
+        windows["test"][0],
+        windows["test"][1],
+        demo,
+        demo_map,
+    )
+
     facts_out = {key: value for key, value in facts.items() if not key.startswith("_")}
     facts_out["paper_targets"] = {
         "interactions": PAPER_INTERACTIONS,
@@ -1455,6 +1718,7 @@ def main() -> None:
         "popularity_median": median_block,
         "contest_like_any_watch": contest,
         "lift": lift,
+        "baseline_slices": history_slices,
         "runtime_sec": round(time.time() - started, 1),
     }
     SUMMARY_PATH.write_text(

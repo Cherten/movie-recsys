@@ -2557,5 +2557,165 @@
       ]
     }
   },
-  "runtime_sec": 38.3
+  "runtime_sec": 38.3,
+  "baseline_slices": {
+    "window": {
+      "start": "2021-08-09",
+      "end_inclusive": "2021-08-22"
+    },
+    "denominator": "пользователи с позитивом внутри тестового окна",
+    "n_users_with_positive_inside": 132265,
+    "fallback": {
+      "no_history": {
+        "n": 46538,
+        "n_demographic_list": 32245,
+        "n_global_list": 14293
+      },
+      "below_threshold": {
+        "n": 12456,
+        "n_demographic_list": 10060,
+        "n_global_list": 2396
+      },
+      "personal": {
+        "n": 73271
+      }
+    },
+    "lift_serve": {
+      "min_count": 10,
+      "quota": 20,
+      "history_cap": 40,
+      "note": "Стартовые порог и квота. На валидации их еще выбирают, этот счет модель по тесту не выбирает."
+    },
+    "by_prior_positives": {
+      "1": {
+        "n": 14938,
+        "global": {
+          "ndcg@10": 0.21252536611157757,
+          "recall@10": 0.3041483608473372,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 9613
+        },
+        "demographic": {
+          "ndcg@10": 0.20908313211092797,
+          "recall@10": 0.30451059642345685,
+          "tail_ndcg@10": 3.007019934649827e-05,
+          "tail_n": 9613
+        },
+        "lift": {
+          "ndcg@10": 0.02199485631214177,
+          "recall@10": 0.036325546050448194,
+          "tail_ndcg@10": 0.02302862534120221,
+          "tail_n": 9613
+        },
+        "share_without_lift_neighbor": 0.021020216896505555
+      },
+      "2_3": {
+        "n": 17876,
+        "global": {
+          "ndcg@10": 0.1671465662037854,
+          "recall@10": 0.23716112336307513,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 12690
+        },
+        "demographic": {
+          "ndcg@10": 0.1645835389095985,
+          "recall@10": 0.23718975798403288,
+          "tail_ndcg@10": 1.5242427393007945e-05,
+          "tail_n": 12690
+        },
+        "lift": {
+          "ndcg@10": 0.021726303014653104,
+          "recall@10": 0.03265553528693361,
+          "tail_ndcg@10": 0.030313736777009576,
+          "tail_n": 12690
+        },
+        "share_without_lift_neighbor": 0.0025173416871783396
+      },
+      "4_10": {
+        "n": 23883,
+        "global": {
+          "ndcg@10": 0.11550577262502956,
+          "recall@10": 0.15784245894529172,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 19092
+        },
+        "demographic": {
+          "ndcg@10": 0.11500676372947317,
+          "recall@10": 0.15891100161789862,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 19092
+        },
+        "lift": {
+          "ndcg@10": 0.026259211544621318,
+          "recall@10": 0.03849053699784925,
+          "tail_ndcg@10": 0.034080785224581744,
+          "tail_n": 19092
+        },
+        "share_without_lift_neighbor": 0.000586191014529163
+      },
+      "gt_10": {
+        "n": 16574,
+        "global": {
+          "ndcg@10": 0.06772275789924685,
+          "recall@10": 0.08520051487868806,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 14868
+        },
+        "demographic": {
+          "ndcg@10": 0.06831827116523116,
+          "recall@10": 0.08616001509115276,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 14868
+        },
+        "lift": {
+          "ndcg@10": 0.025401743924904015,
+          "recall@10": 0.034839972714986525,
+          "tail_ndcg@10": 0.03002158508027145,
+          "tail_n": 14868
+        },
+        "share_without_lift_neighbor": 0.00042234825630505613
+      },
+      "all_eval": {
+        "n": 73271,
+        "global": {
+          "ndcg@10": 0.13707575020757615,
+          "recall@10": 0.19059007296427827,
+          "tail_ndcg@10": 0.0,
+          "tail_n": 56263
+        },
+        "demographic": {
+          "ndcg@10": 0.13572071806669178,
+          "recall@10": 0.19123624551128288,
+          "tail_ndcg@10": 8.575639939838947e-06,
+          "tail_n": 56263
+        },
+        "lift": {
+          "ndcg@10": 0.024089964780230413,
+          "recall@10": 0.03579981928168908,
+          "tail_ndcg@10": 0.03027010244008352,
+          "tail_n": 56263
+        },
+        "share_without_lift_neighbor": 0.005186226474321355
+      }
+    },
+    "list_composition": {
+      "global": {
+        "share_slots_in_global_top10": 0.8368440447107314,
+        "coverage_items": 31
+      },
+      "demographic": {
+        "share_slots_in_global_top10": 0.7974328178952109,
+        "coverage_items": 46
+      },
+      "lift": {
+        "share_slots_in_global_top10": 0.03059974628165452,
+        "coverage_items": 2660
+      }
+    },
+    "share_of_window": {
+      "no_history": 0.3518542320341738,
+      "below_threshold": 0.09417457377235096,
+      "personal": 0.5539711941934752
+    }
+  }
 }
