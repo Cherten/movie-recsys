@@ -12,3 +12,6 @@ dist/
 build/
 data/
 *.zip
+.pydeps/
+artifacts/
+catboost_info/
