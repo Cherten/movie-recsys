@@ -1,0 +1,50 @@
+{
+  "model_version": "global-2021-07-26",
+  "cutoff": "2021-07-26",
+  "contour": "global",
+  "machine": "arm64, ядер 10",
+  "requests": 1500,
+  "snapshot_bytes": 63129640,
+  "levels": [
+    {
+      "workers": 1,
+      "n": 1500,
+      "errors": 0,
+      "p50_ms": 0.24,
+      "p95_ms": 0.28,
+      "p99_ms": 0.32,
+      "mean_ms": 0.24,
+      "rps": 3977.8
+    },
+    {
+      "workers": 2,
+      "n": 1500,
+      "errors": 0,
+      "p50_ms": 0.37,
+      "p95_ms": 0.45,
+      "p99_ms": 0.51,
+      "mean_ms": 0.38,
+      "rps": 5162.2
+    },
+    {
+      "workers": 4,
+      "n": 1500,
+      "errors": 0,
+      "p50_ms": 0.66,
+      "p95_ms": 0.92,
+      "p99_ms": 1.14,
+      "mean_ms": 0.69,
+      "rps": 5715.2
+    },
+    {
+      "workers": 8,
+      "n": 1500,
+      "errors": 0,
+      "p50_ms": 1.31,
+      "p95_ms": 1.66,
+      "p99_ms": 1.98,
+      "mean_ms": 1.34,
+      "rps": 5898.2
+    }
+  ]
+}
