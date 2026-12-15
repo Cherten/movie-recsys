@@ -432,5 +432,28 @@
     "network_ndcg@10": 0.15324547854888432,
     "catboost_ndcg@10": 0.15842104080824415
   },
-  "runtime_min": 17.1
+  "runtime_min": 17.1,
+  "rare": {
+    "depth": 100,
+    "tail": {
+      "pairs": 119997,
+      "in_retrieved": 22742,
+      "in_ranker": 17851,
+      "in_ten": 529,
+      "ranker_and_ten": 529,
+      "users": 50877,
+      "users_ranker": 11612,
+      "users_ten": 465
+    },
+    "head": {
+      "pairs": 50282,
+      "in_retrieved": 42616,
+      "in_ranker": 41613,
+      "in_ten": 26487,
+      "ranker_and_ten": 26474,
+      "users": 35429,
+      "users_ranker": 31234,
+      "users_ten": 22585
+    }
+  }
 }

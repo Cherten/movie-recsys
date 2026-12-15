@@ -22,6 +22,7 @@ from movie_recsys.baselines import (
     popularity_lists,
     score_method,
 )
+from movie_recsys.metrics import reach_report
 from movie_recsys.prep import (
     build_catalog,
     build_demo_vocab,
@@ -426,6 +427,7 @@ def main() -> None:
         "network": network_metrics,
         "catboost": catboost_metrics,
         "catboost_importance": importance,
+        "rare": reach_report(val_pools, catboost_lists, split, RANKER_POOL),
         "choice": choice,
         "runtime_min": round((time.perf_counter() - started) / 60.0, 1),
     }

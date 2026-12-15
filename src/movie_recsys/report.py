@@ -153,13 +153,36 @@ def write_report(summary: dict, path: Path) -> None:
         for row in summary["catboost_importance"][:8]:
             lines.append(f"| `{row['feature']}` | {_num(row['importance'], 1)} |")
         lines.append("")
+    rare = summary.get("rare")
+    if rare is not None:
+        lines.extend(
+            [
+                "## Редкие тайтлы",
+                "",
+                "Редкий позитив — позитив окна вне топ-100 по числу позитивов до отсечки. "
+                "Голова — позитив окна внутри этого топ-100. "
+                f"Ранкер видит первые {rare['depth']} кандидатов ретривера. "
+                "Десятка — список CatBoost после сборки.",
+                "",
+                "| Группа | Пар | Дошли до ретривера | Дошли до ранкера | "
+                "Попали в десятку | Из дошедших до ранкера |",
+                "| --- | ---: | ---: | ---: | ---: | ---: |",
+                _reach_row("Редкие", rare["tail"]),
+                _reach_row("Голова", rare["head"]),
+                "",
+                _reach_prose(rare),
+                "",
+            ]
+        )
     lines.extend(
         [
             "## Что зафиксировано до теста",
             "",
             f"В тест идет `{choice['contour']}`. "
             "Параметры выше повторно не подбираются. "
-            "Перед тестом выбранный контур нужно обучить заново: башни до 26 июля, "
+            "Пока пороги приемки не пройдены, рабочий список — общий топ. "
+            "Выбранный контур идет в тест, чтобы эти пороги снять, и не заменяет топ заранее. "
+            "Перед тестом его нужно обучить заново: башни до 26 июля, "
             "ранкер на 26 июля–8 августа, если в тест идет не lift. "
             "Этот пересчет скрипт не делает и августовские метрики не пишет.",
             "",
@@ -204,6 +227,40 @@ def _history_table(summary: dict) -> str:
             cells.append(_num(summary[method]["personal"]["by_history"][key]["ndcg@10"]))
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+def _share(part: int, total: int) -> str:
+    if not total:
+        return "—"
+    return f"{100.0 * part / total:.1f}%"
+
+
+def _reach_row(title: str, row: dict) -> str:
+    return (
+        f"| {title} | {row['pairs']} | {_share(row['in_retrieved'], row['pairs'])} | "
+        f"{_share(row['in_ranker'], row['pairs'])} | {_share(row['in_ten'], row['pairs'])} | "
+        f"{_share(row['ranker_and_ten'], row['in_ranker'])} |"
+    )
+
+
+def _reach_prose(rare: dict) -> str:
+    tail = rare["tail"]
+    head = rare["head"]
+    return (
+        f"Редких пар {tail['pairs']} у {tail['users']} пользователей, "
+        f"головных пар {head['pairs']} у {head['users']}. "
+        "Пара дошла до ретривера, если тайтл есть в слитом пуле, "
+        "и до ранкера, если он среди первых 100. "
+        "Десятка — уже собранный список CatBoost. "
+        f"У редких до ранкера доходит {_share(tail['in_ranker'], tail['pairs'])}, "
+        f"у головы {_share(head['in_ranker'], head['pairs'])}. "
+        "Весь слитый пул добавляет редким мало: "
+        f"{_share(tail['in_retrieved'], tail['pairs'])} против "
+        f"{_share(tail['in_ranker'], tail['pairs'])} в первой сотне. "
+        "Сначала менять поиск. Ранкер второй: из дошедшей головы в десятке остается "
+        f"{_share(head['ranker_and_ten'], head['in_ranker'])}, из дошедшего хвоста "
+        f"{_share(tail['ranker_and_ten'], tail['in_ranker'])}."
+    )
 
 
 def dump_json(summary: dict, path: Path) -> None:

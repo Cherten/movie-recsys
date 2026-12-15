@@ -98,3 +98,82 @@ def aggregate(
             }
         summary["by_history"] = by_history
     return summary
+
+
+def _served_ids(row: object) -> list[int]:
+    if row is None:
+        return []
+    ids = row[0] if isinstance(row, tuple) else row
+    return [int(item_id) for item_id in list(ids)[:10]]
+
+
+def reach_slice(
+    user_ids: list[int],
+    pools: dict,
+    lists: dict,
+    relevant: dict[int, set[int]],
+    keep: set[int],
+    depth: int,
+) -> dict[str, int]:
+    pairs = 0
+    in_retrieved = 0
+    in_ranker = 0
+    in_ten = 0
+    ranker_and_ten = 0
+    users = 0
+    users_ranker = 0
+    users_ten = 0
+    for user_id in user_ids:
+        chosen = relevant[user_id] & keep
+        if not chosen:
+            continue
+        users += 1
+        pool = pools.get(user_id)
+        retrieved: set[int] = set()
+        ranker_ids: set[int] = set()
+        if pool is not None:
+            retrieved = {int(item_id) for item_id in pool[0]}
+            ranker_ids = {int(item_id) for item_id in pool[0][:depth]}
+        ten = set(_served_ids(lists.get(user_id)))
+        saw_ranker = False
+        saw_ten = False
+        for item_id in chosen:
+            pairs += 1
+            got_ranker = item_id in ranker_ids
+            got_ten = item_id in ten
+            if item_id in retrieved:
+                in_retrieved += 1
+            if got_ranker:
+                in_ranker += 1
+                saw_ranker = True
+            if got_ten:
+                in_ten += 1
+                saw_ten = True
+            if got_ranker and got_ten:
+                ranker_and_ten += 1
+        if saw_ranker:
+            users_ranker += 1
+        if saw_ten:
+            users_ten += 1
+    return {
+        "pairs": pairs,
+        "in_retrieved": in_retrieved,
+        "in_ranker": in_ranker,
+        "in_ten": in_ten,
+        "ranker_and_ten": ranker_and_ten,
+        "users": users,
+        "users_ranker": users_ranker,
+        "users_ten": users_ten,
+    }
+
+
+def reach_report(pools: dict, lists: dict, split: dict, depth: int = 100) -> dict:
+    tail = split["tail_items"]
+    head: set[int] = set()
+    for user_id in split["personal_ids"]:
+        head |= split["relevant"][user_id] - tail
+    return {
+        "depth": depth,
+        "tail": reach_slice(split["personal_ids"], pools, lists, split["relevant"], tail, depth),
+        "head": reach_slice(split["personal_ids"], pools, lists, split["relevant"], head, depth),
+    }

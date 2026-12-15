@@ -291,6 +291,8 @@ def retrieve(
     cutoff_day: int,
     pool: int,
     device: torch.device,
+    *,
+    subtract_popularity: bool = True,
 ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     model.eval()
     item_vecs = model.item_vectors(torch.arange(len(catalog.item_ids), device=device))
@@ -310,7 +312,9 @@ def retrieve(
         for local, positions in enumerate(query_pos):
             queries[local, : len(positions)] = hidden[local, positions]
             query_mask[local, : len(positions)] = True
-        scores = torch.matmul(queries, item_vecs.T) - model.log_pop
+        scores = torch.matmul(queries, item_vecs.T)
+        if subtract_popularity:
+            scores = scores - model.log_pop
         scores = scores.masked_fill(~query_mask.unsqueeze(-1), -1e9)
         scores[:, :, 0] = -1e9
         for local, user_id in enumerate(batch_users):
@@ -349,6 +353,116 @@ def retrieve(
         if start == 0 or (start // batch_size) % 20 == 0:
             log(f"ретривер выдача {min(start + batch_size, len(present))}/{len(present)}")
     return found
+
+
+@torch.no_grad()
+def history_neighbors(
+    item_vecs: np.ndarray,
+    table: HistoryTable,
+    catalog: Catalog,
+    user_ids: list[int],
+    seen: dict[int, set[int]],
+    pool: int,
+    device: torch.device,
+    history: int = 40,
+) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Ближайшие тайтлы к последним позитивам по скалярному произведению, без популярности."""
+    vecs = torch.from_numpy(np.ascontiguousarray(item_vecs)).to(device)
+    found: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    batch_size = 32
+    present = [user_id for user_id in user_ids if user_id in table.user_to_row]
+    for start in range(0, len(present), batch_size):
+        batch_users = present[start : start + batch_size]
+        queries = torch.zeros(len(batch_users), history, vecs.shape[1], device=device)
+        query_mask = torch.zeros(len(batch_users), history, dtype=torch.bool, device=device)
+        for local, user_id in enumerate(batch_users):
+            row = table.user_to_row[user_id]
+            span_start, span_end = table.span(row)
+            positive = table.is_positive[span_start:span_end]
+            positive_index = table.item_index[span_start:span_end][positive][-history:]
+            if len(positive_index) == 0:
+                continue
+            index = torch.from_numpy(np.asarray(positive_index, dtype=np.int64)).to(device)
+            queries[local, : len(index)] = vecs[index]
+            query_mask[local, : len(index)] = True
+        dots = torch.matmul(queries, vecs.T)
+        dots = dots.masked_fill(~query_mask.unsqueeze(-1), -1e9)
+        scores = dots.max(dim=1).values
+        scores[:, 0] = -1e9
+        width = min(pool, scores.shape[1])
+        for local, user_id in enumerate(batch_users):
+            if not bool(query_mask[local].any()):
+                continue
+            row_scores = scores[local]
+            blocked = seen.get(user_id, ())
+            if blocked:
+                blocked_index = [
+                    catalog.id_to_index[item_id]
+                    for item_id in blocked
+                    if item_id in catalog.id_to_index
+                ]
+                if blocked_index:
+                    row_scores = row_scores.clone()
+                    row_scores[blocked_index] = -1e9
+            top_scores, top_index = torch.topk(row_scores, k=width)
+            ranked = sorted(
+                (
+                    (int(index), float(score))
+                    for score, index in zip(top_scores.tolist(), top_index.tolist(), strict=True)
+                    if score > -1e8
+                ),
+                key=lambda item: (-item[1], int(catalog.item_ids[item[0]])),
+            )
+            if not ranked:
+                continue
+            ids = np.asarray(
+                [int(catalog.item_ids[index]) for index, _score in ranked], dtype=np.int64
+            )
+            values = np.asarray([score for _index, score in ranked], dtype=np.float32)
+            found[user_id] = (ids, values)
+        if start == 0 or (start // batch_size) % 40 == 0:
+            log(f"соседи {min(start + batch_size, len(present))}/{len(present)}")
+    return found
+
+
+def mix_pools(
+    base: dict[int, tuple[np.ndarray, np.ndarray]],
+    extra: dict[int, tuple[np.ndarray, np.ndarray]],
+    user_ids: list[int],
+    depth: int,
+    quota: int,
+) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """В первой сотне оставляет место квоте соседей, дальше идет объединение пулов."""
+    mixed: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    keep = depth - quota
+    for user_id in user_ids:
+        base_pool = base.get(user_id)
+        extra_pool = extra.get(user_id)
+        base_ids = [] if base_pool is None else [int(item_id) for item_id in base_pool[0]]
+        extra_ids = [] if extra_pool is None else [int(item_id) for item_id in extra_pool[0]]
+        chosen: list[int] = []
+        seen_ids: set[int] = set()
+        for item_id in base_ids[:keep]:
+            if item_id not in seen_ids:
+                chosen.append(item_id)
+                seen_ids.add(item_id)
+        for item_id in extra_ids:
+            if len(chosen) >= depth:
+                break
+            if item_id not in seen_ids:
+                chosen.append(item_id)
+                seen_ids.add(item_id)
+        for item_id in [*base_ids[keep:], *extra_ids]:
+            if item_id not in seen_ids:
+                chosen.append(item_id)
+                seen_ids.add(item_id)
+        if not chosen:
+            continue
+        mixed[user_id] = (
+            np.asarray(chosen, dtype=np.int64),
+            np.zeros(len(chosen), dtype=np.float32),
+        )
+    return mixed
 
 
 def cpu_threads() -> None:
