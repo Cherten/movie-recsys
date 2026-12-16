@@ -12,3 +12,7 @@ dist/
 build/
 data/
 *.zip
+.pydeps/
+artifacts/
+catboost_info/
+kion_gpu.zip

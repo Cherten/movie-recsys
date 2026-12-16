@@ -37,8 +37,8 @@ make format
 
 ## Данные
 
-Архив KION и распакованные csv не коммитим: `data/` и `*.zip` в `.gitignore`. Ссылка на выгрузку — в [README](README.md) и в [дизайн-документе](docs/ml_system_design_doc.md).
+Архив KION, распакованные csv, кэш текста и веса моделей не коммитим: `data/`, `artifacts/` и `*.zip` в `.gitignore`. Ссылка на выгрузку — в [README](README.md) и в [дизайн-документе](docs/ml_system_design_doc.md).
 
 ## Дизайн-документ
 
-Если код расходится с `docs/ml_system_design_doc.md`, сначала правим документ. Размеры выборок, даты отсечек и полученные метрики лежат в дизайн-документе и в [отчете EDA](reports/eda.md).
+Если код расходится с `docs/ml_system_design_doc.md`, сначала правим документ. Размеры выборок, даты отсечек и полученные метрики лежат в дизайн-документе, в [отчете EDA](reports/eda.md) и в [отчете валидации](reports/validation.md).

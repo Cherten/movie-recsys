@@ -1,0 +1,125 @@
+{
+  "test_scored": false,
+  "depth": 100,
+  "pool": 500,
+  "history": 40,
+  "tail_pairs": 119997,
+  "head_pairs": 50282,
+  "sources": {
+    "Ретривер, как в валидации": {
+      "depth": 100,
+      "tail": {
+        "pairs": 119997,
+        "in_retrieved": 22742,
+        "in_ranker": 17851,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 50877,
+        "users_ranker": 11612,
+        "users_ten": 0
+      },
+      "head": {
+        "pairs": 50282,
+        "in_retrieved": 42616,
+        "in_ranker": 41613,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 35429,
+        "users_ranker": 31234,
+        "users_ten": 0
+      }
+    },
+    "Ретривер без штрафа": {
+      "depth": 100,
+      "tail": {
+        "pairs": 119997,
+        "in_retrieved": 12646,
+        "in_ranker": 11902,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 50877,
+        "users_ranker": 7978,
+        "users_ten": 0
+      },
+      "head": {
+        "pairs": 50282,
+        "in_retrieved": 45536,
+        "in_ranker": 45397,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 35429,
+        "users_ranker": 33229,
+        "users_ten": 0
+      }
+    },
+    "Соседи истории": {
+      "depth": 100,
+      "tail": {
+        "pairs": 119997,
+        "in_retrieved": 42792,
+        "in_ranker": 10203,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 50877,
+        "users_ranker": 7663,
+        "users_ten": 0
+      },
+      "head": {
+        "pairs": 50282,
+        "in_retrieved": 48364,
+        "in_ranker": 41956,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 35429,
+        "users_ranker": 31588,
+        "users_ten": 0
+      }
+    },
+    "Сотня: 80 ретривера и 20 соседей": {
+      "depth": 100,
+      "tail": {
+        "pairs": 119997,
+        "in_retrieved": 48270,
+        "in_ranker": 16950,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 50877,
+        "users_ranker": 11361,
+        "users_ten": 0
+      },
+      "head": {
+        "pairs": 50282,
+        "in_retrieved": 48553,
+        "in_ranker": 43510,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 35429,
+        "users_ranker": 32357,
+        "users_ten": 0
+      }
+    },
+    "Сотня: 60 ретривера и 40 соседей": {
+      "depth": 100,
+      "tail": {
+        "pairs": 119997,
+        "in_retrieved": 48270,
+        "in_ranker": 15046,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 50877,
+        "users_ranker": 10278,
+        "users_ten": 0
+      },
+      "head": {
+        "pairs": 50282,
+        "in_retrieved": 48553,
+        "in_ranker": 43381,
+        "in_ten": 0,
+        "ranker_and_ten": 0,
+        "users": 35429,
+        "users_ranker": 32311,
+        "users_ten": 0
+      }
+    }
+  }
+}
